@@ -26,7 +26,7 @@ The GB-Link Cart Doctor transfer work also credits **FIX94's GBA Link Cable Dump
 ### Pinned source versions
 
 - **mGBA 0.10.5:** `26b7884bc25a5933960f3cdcd98bac1ae14d42e2`.
-- **GB-Link firmware 2.2.7:** `1b49b765c350d2ecd7dd4ed79e5428d9848c7443`.
+- **GB-Link firmware 3.0.1:** official binary from the GB-Link launcher; newest published source, tag `v3.0.0`, `0ffbcd5a01847854231d15c221f1db46dc7f66e3`.
 
 mGBA's source is retained with its original notices. The Android build generates a frontend translation unit that includes the save hook from `android/app/src/main/cpp/companion_hooks.h`. Firmware sources retain their upstream build workflow and Zephyr dependency manifest; Zephyr and its modules retain their own licenses and author notices.
 

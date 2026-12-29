@@ -1,3 +1,12 @@
+# Validation for the 0.1.3 alpha
+
+- **598 deterministic host checks passed.** New: both GB-Link USB IDs, firmware version comparison, the repeated timing command firmware 3.x needs, and the 3.0.1 image.
+- The 3.0.1 image contains the version reply `0F 03 00 01`, so an updated adapter reports 3.0.1.
+- Android Java/resources and all three native libraries built; APK alignment and v2/v3 signatures checked.
+- The Games, Cartridge tools, Settings and play screens were rendered with Robolectric at 1472x920 dp (2944x1840, 12.7-inch tablet) in both orientations, 960x600 dp, and phone size in both orientations.
+
+Not tested: a real tablet, USB permission prompts, firmware installation, or a cartridge with firmware 3.0.1.
+
 # Validation for the 0.1.1 alpha
 
 Completed during this build:

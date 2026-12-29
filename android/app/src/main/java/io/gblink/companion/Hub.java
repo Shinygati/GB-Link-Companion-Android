@@ -24,6 +24,10 @@ final class Hub {
     volatile String message="Connect GB-Link over USB OTG",lastError="";
     volatile String installedFirmware="not checked";
     volatile boolean firmwareOffer,bootloaderOffer,waitingForBootloader;
+    /** Set while a firmware offer came from Connect, so keeping the installed version goes on to start the helper. */
+    private volatile boolean startAfterOffer;
+    private String checkedDevice="",keptFirmware="";
+    private UsbDevice permissionDevice;private Runnable permissionGranted;
     volatile Runnable listener;volatile String activeId;
     interface Job { void run()throws Exception; }
     interface Done { void finish(Exception error); }
@@ -34,32 +38,61 @@ final class Hub {
         BroadcastReceiver receiver=new BroadcastReceiver(){public void onReceive(Context c,Intent intent){
             UsbDevice d=intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
             if("io.gblink.companion.USB_PERMISSION".equals(intent.getAction())){
-                if(d!=null&&intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED,false)){
-                    if(Picoboot.matches(d))flashFirmware(d);else connect(d);
-                }
+                // An immutable PendingIntent carries no result extras, so ask UsbManager for the answer.
+                UsbDevice asked=permissionDevice;Runnable next=permissionGranted;permissionDevice=null;permissionGranted=null;
+                if(asked==null)return;
+                if(usb.hasPermission(asked))next.run();
                 else{message="USB permission denied. Tap Connect to retry.";changed();}
             }else if(UsbManager.ACTION_USB_DEVICE_DETACHED.equals(intent.getAction())){
                 if(d!=null&&device!=null&&d.getDeviceId()==device.getDeviceId())disconnect("GB-Link removed · keep playing; save write-back is pending");
             }else{
-                if(d!=null&&Picoboot.matches(d)){message="RP2040 BOOTSEL detected · ready to install bundled GB-Link firmware";if(waitingForBootloader)bootloaderOffer=true;}
-                else message="GB-Link attached · tap Connect to start the GBA helper";changed();
+                if(d==null||!(Picoboot.matches(d)||isGbLink(d)))return;
+                if(isGbLink(d)&&!busy)message="GB-Link attached · tap Connect to start the GBA helper";
+                changed();main.postDelayed(()->{if(listener!=null)detect();},1000); // let the adapter finish starting
             }
         }};
         if(Build.VERSION.SDK_INT>=33)context.registerReceiver(receiver,filter,Context.RECEIVER_NOT_EXPORTED);else context.registerReceiver(receiver,filter);
     }
     void changed(){main.post(()->{Runnable r=listener;if(r!=null)r.run();});}
-    List<UsbDevice> devices(){List<UsbDevice> out=new ArrayList<>();for(UsbDevice d:usb.getDeviceList().values())if(d.getVendorId()==0x2FE3)out.add(d);return out;}
+    List<UsbDevice> devices(){List<UsbDevice> out=new ArrayList<>();for(UsbDevice d:usb.getDeviceList().values())if(isGbLink(d))out.add(d);return out;}
+    static boolean isGbLink(UsbDevice d){return Wire.isGbLink(d.getVendorId(),d.getProductId());}
+    private void withPermission(UsbDevice d,Runnable next){
+        if(usb.hasPermission(d)){next.run();return;}
+        permissionDevice=d;permissionGranted=next;
+        Intent i=new Intent("io.gblink.companion.USB_PERMISSION").setPackage(context.getPackageName());
+        usb.requestPermission(d,PendingIntent.getBroadcast(context,0,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT));
+    }
+    /** Looks at a newly attached adapter once: reads its firmware version, or offers to install to one in BOOTSEL. */
+    void detect(){
+        if(busy||port!=null||activeId!=null||permissionDevice!=null)return;
+        List<UsbDevice> boot=bootloaders(),found=devices();
+        if(boot.size()==1){
+            if(checkedDevice.equals(boot.get(0).getDeviceName()))return;
+            checkedDevice=boot.get(0).getDeviceName();waitingForBootloader=false;
+            message="RP2040 BOOTSEL detected · ready to install bundled GB-Link firmware";bootloaderOffer=true;changed();return;
+        }
+        if(found.size()!=1||checkedDevice.equals(found.get(0).getDeviceName()))return;
+        UsbDevice d=found.get(0);checkedDevice=d.getDeviceName();withPermission(d,()->checkFirmware(d));
+    }
+    private void checkFirmware(UsbDevice d){
+        run("Checking GB-Link firmware",()->{
+            UsbPort p=new UsbPort(usb,d);
+            try{installedFirmware=readVersion(new Wire(p));}finally{p.close();}
+            if(needsOffer(d)){startAfterOffer=false;firmwareOffer=true;message="Firmware "+installedFirmware+" · bundled "+FirmwareImage.VERSION;}
+            else message="GB-Link firmware "+installedFirmware+" · tap Connect to start the GBA helper";
+        },e->{if(e!=null)message="Could not check GB-Link firmware · "+e.getMessage();});
+    }
+    private static String readVersion(Wire w)throws IOException{String v=w.firmwareVersion();return v.equals("unknown")?w.firmwareVersion():v;}
+    private boolean needsOffer(UsbDevice d){return FirmwareImage.compare(installedFirmware)!=0&&!keptFirmware.equals(d.getDeviceName()+" "+installedFirmware);}
     void connect(UsbDevice d){
         if(busy)return;
-        if(!usb.hasPermission(d)){
-            Intent i=new Intent("io.gblink.companion.USB_PERMISSION").setPackage(context.getPackageName());
-            usb.requestPermission(d,PendingIntent.getBroadcast(context,0,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT));return;
-        }
+        checkedDevice=d.getDeviceName();
+        if(!usb.hasPermission(d)){withPermission(d,()->connect(d));return;}
         run("Starting helper · switch on GBA holding START + SELECT",()->{
             disconnect("Connecting…");device=d;UsbPort p=new UsbPort(usb,d);port=p;Wire w=new Wire(p);wire=w;
-            installedFirmware=w.firmwareVersion();
-            if(!FirmwareImage.VERSION.equals(installedFirmware)){
-                firmwareOffer=true;message="Firmware "+installedFirmware+" · bundled "+FirmwareImage.VERSION;return;
+            installedFirmware=readVersion(w);
+            if(needsOffer(d)){
+                startAfterOffer=true;firmwareOffer=true;message="Firmware "+installedFirmware+" · bundled "+FirmwareImage.VERSION;return;
             }
             startHelper(w,p);
         },error->{if(error!=null)disconnect("Connection failed · "+error.getMessage());});
@@ -70,7 +103,11 @@ final class Hub {
             ready=true;message="GB-Link connected · GBA helper ready";
     }
     void continueWithInstalledFirmware(){
-        firmwareOffer=false;run("Starting helper with installed firmware",()->{
+        firmwareOffer=false;
+        UsbDevice now=device;if(now==null&&devices().size()==1)now=devices().get(0);
+        if(now!=null)keptFirmware=now.getDeviceName()+" "+installedFirmware; // don't ask again until it is plugged in again
+        if(!startAfterOffer){message="GB-Link firmware "+installedFirmware+" · tap Connect to start the GBA helper";changed();return;}
+        run("Starting helper with installed firmware",()->{
             Wire w=wire;UsbPort p=port;if(w==null||p==null)throw new IOException("Reconnect GB-Link first");startHelper(w,p);
         },e->{if(e!=null)disconnect("Connection failed · "+e.getMessage());});
     }
@@ -78,17 +115,21 @@ final class Hub {
     void enterBootloader(Done done){
         if(activeId!=null){if(done!=null)done.finish(new IOException("Exit the game before updating adapter firmware"));return;}
         run("Rebooting GB-Link into BOOTSEL",()->{
-            Wire w=wire;if(w==null)throw new IOException("Connect GB-Link first, or hold BOOTSEL while plugging it into the phone");
-            waitingForBootloader=true;w.commandFrame(0x43);disconnect("Waiting for RP2040 BOOTSEL · keep the USB cable connected");
+            Wire w=wire;UsbPort opened=null;
+            if(w==null){
+                List<UsbDevice> found=devices();
+                if(found.size()!=1||!usb.hasPermission(found.get(0)))throw new IOException("Connect GB-Link first, or hold BOOTSEL while plugging it in");
+                opened=new UsbPort(usb,found.get(0));w=new Wire(opened);
+            }
+            waitingForBootloader=true;
+            try{w.commandFrame(0x43);Wire.sleep(100);}finally{if(opened!=null)opened.close();}
+            disconnect("Waiting for RP2040 BOOTSEL · keep the USB cable connected");
         },done);
     }
     void installFirmware(UsbDevice d){
         if(busy||activeId!=null)return;
         bootloaderOffer=false;waitingForBootloader=false;
-        if(!usb.hasPermission(d)){
-            usb.requestPermission(d,PendingIntent.getBroadcast(context,0,new Intent("io.gblink.companion.USB_PERMISSION").setPackage(context.getPackageName()),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT));return;
-        }
-        flashFirmware(d);
+        withPermission(d,()->flashFirmware(d));
     }
     private void flashFirmware(UsbDevice d){
         if(activeId!=null)return;
@@ -100,7 +141,7 @@ final class Hub {
                 image.install(boot,new File(backups,"rp2040-before-"+System.currentTimeMillis()+".gbfw"),progress("Installing / verifying GB-Link "+FirmwareImage.VERSION));
             }
             installedFirmware="awaiting reconnect verification";
-            message="Firmware flash read-back verified · tap Connect after GB-Link reappears to check version";
+            message="Firmware installed and verified · waiting for GB-Link to restart";
         },e->{if(e!=null){lastError=e.getMessage();message="Firmware update incomplete · "+e.getMessage();}changed();});
     }
     void disconnect(String why){ready=false;gbaKeys=0;UsbPort p=port;port=null;wire=null;device=null;if(p!=null)p.close();message=why;changed();}

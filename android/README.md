@@ -1,4 +1,4 @@
-# GB-Link Companion for Android — 0.1.1 alpha
+# GB-Link Companion for Android — 0.1.3 alpha
 
 Android port of [Shinygati/GB-Link-Companion](https://github.com/Shinygati/GB-Link-Companion), based on commit `23638b2a741672db86f02402c54b76e7c57f61a3`. It embeds **mGBA 0.10.5**, rather than launching a separate Android emulator. Original icons and the original GBA helper are reused with attribution.
 
@@ -33,13 +33,13 @@ Each *new* session loads its save from the cartridge. A pending session is never
 
 ## Bundled adapter firmware
 
-The app bundles the unmodified official **GB-Link RP2040 firmware 2.2.7**, the upstream prerelease requested for this build:
+The app bundles the unmodified official **GB-Link RP2040 firmware 3.0.1**:
 
-- [Release and source](https://github.com/GB-Link/GBLink-Firmware/releases/tag/v2.2.7)
-- UF2 SHA-256: `958458ac70d393f5423706baf6cbe8621a7701ecd6f237b9b8e3c92579f483cd`
-- Source commit: `1b49b765c350d2ecd7dd4ed79e5428d9848c7443`
+- [Official download, from the GB-Link launcher](https://launcher.gblink.io/assets/firmware/gblink.v3.0.1.uf2)
+- UF2 SHA-256: `ee58589f15d60b8ef36badf6d88836d94c2f133e9cc365569266853e29bff904`
+- Source: the newest published source is [tag v3.0.0](https://github.com/GB-Link/GBLink-Firmware/tree/v3.0.0) (`0ffbcd5a01847854231d15c221f1db46dc7f66e3`), kept in `third_party/gblink-firmware`; upstream had not published a v3.0.1 tag when this build was made
 
-Connection queries firmware command `0x0F`. A different or unknown version prompts **Install** or **Use installed version**. Installing the bundled version may downgrade a newer installed version; the prompt says so. The app does not silently update firmware.
+When an adapter is plugged in or the app is opened, the app asks for USB access and queries firmware command `0x0F`; Connect checks it again. An older or unknown version prompts **Install** or **Use installed version**. A newer version prompts **Keep** or **Install** the bundled one. Keeping a version is remembered until the adapter is plugged in again. Firmware 2.x (USB vendor `2FE3`) and 3.x (`1209:B011`) are both recognised. The app does not silently update firmware.
 
 Use **Settings → Install bundled GB-Link firmware**. It can send the adapter's `0x43` BOOTSEL reboot command. On old/nonresponsive firmware, reconnect the adapter while holding BOOTSEL. Confirm that the detected bootloader is the GB-Link adapter, grant USB access, and install. Android USB host PICOBOOT communicates directly with RP2040 boot ROM (`2E8A:0003`); no PC or mass-storage mount is required.
 

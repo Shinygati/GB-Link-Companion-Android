@@ -10,6 +10,12 @@ final class Ui {
     static final int BG=Color.rgb(16,19,28),CARD=Color.rgb(29,34,48),TEXT=Color.rgb(238,240,249),MUTED=Color.rgb(162,172,193),ACCENT=Color.rgb(174,157,255),GREEN=Color.rgb(119,226,182);
     static int dp(Activity a,int n){return (int)(a.getResources().getDisplayMetrics().density*n+.5f);}
     static GradientDrawable shape(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);return d;}
+    /** A column that stops growing at max pixels, so lines and buttons stay a sensible length on tablets. */
+    static LinearLayout column(Activity a,int max){
+        LinearLayout v=new LinearLayout(a){@Override protected void onMeasure(int w,int h){
+            if(View.MeasureSpec.getSize(w)>max)w=View.MeasureSpec.makeMeasureSpec(max,View.MeasureSpec.getMode(w));super.onMeasure(w,h);
+        }};v.setOrientation(LinearLayout.VERTICAL);return v;
+    }
     static LinearLayout column(Activity a){LinearLayout v=new LinearLayout(a);v.setOrientation(LinearLayout.VERTICAL);return v;}
     static TextView text(Activity a,String s,int size,int color){TextView t=new TextView(a);t.setText(s);t.setTextColor(color);t.setTextSize(size);t.setPadding(0,dp(a,5),0,dp(a,5));return t;}
     static TextView heading(Activity a,String s,int size){TextView t=text(a,s,size,TEXT);t.setTypeface(null,Typeface.BOLD);return t;}

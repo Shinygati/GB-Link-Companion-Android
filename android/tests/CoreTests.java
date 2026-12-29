@@ -84,7 +84,7 @@ public final class CoreTests {
         public void reboot(){rebooted=true;}
     }
     static void firmware(String path)throws Exception{
-        byte[] uf2=Files.readAllBytes(Paths.get(path));FirmwareImage image=new FirmwareImage(uf2,FirmwareImage.SHA256);check(image.pages.size()==469,"Pinned official firmware block count");
+        byte[] uf2=Files.readAllBytes(Paths.get(path));FirmwareImage image=new FirmwareImage(uf2,FirmwareImage.SHA256);check(image.pages.size()==503,"Pinned official firmware block count");
         expect(IOException.class,()->new FirmwareImage(uf2,"wrong hash"));
         byte[] bad=uf2.clone();bad[28]^=1;final byte[] wrongFamily=bad;expect(IOException.class,()->new FirmwareImage(wrongFamily,Store.hash(wrongFamily))); // wrong chip family
         bad=uf2.clone();ByteBuffer.wrap(bad).order(ByteOrder.LITTLE_ENDIAN).putInt(12,0x20000000);final byte[] ramImage=bad;expect(IOException.class,()->new FirmwareImage(ramImage,Store.hash(ramImage)));
@@ -94,5 +94,18 @@ public final class CoreTests {
         int last=image.pages.lastKey()+256;check(boot.flash[last-0x10000000]==0x69,"Uncovered sector bytes preserved");check(boot.flash[boot.flash.length-1]==0x69,"Adapter settings / other sectors preserved");
         FakeBoot faulty=new FakeBoot();faulty.corrupt=true;expect(IOException.class,()->image.install(faulty,new File(backup.getParentFile(),"failed.gbfw"),NO_PROGRESS));check(!faulty.rebooted,"No firmware success/reboot after verify mismatch");
     }
-    public static void main(String[] args)throws Exception{codec();sizes();disconnect(false);disconnect(true);conflicts();newerDuringWrite();integrity();if(args.length>0)firmware(args[0]);System.out.println("PASS: "+checks+" integrity / protocol / disconnect / firmware checks");}
+    static void adapters()throws Exception{
+        check(Wire.isGbLink(0x2FE3,0x0100),"Firmware 2.x USB ID");check(Wire.isGbLink(0x1209,0xB011),"Firmware 3.x USB ID");
+        check(!Wire.isGbLink(0x1209,0x0001)&&!Wire.isGbLink(0x2E8A,0x0003),"Other USB devices ignored");
+        check(FirmwareImage.compare(FirmwareImage.VERSION)==0,"Same version");
+        for(String v:new String[]{"2.2.7","2.2.8","2.10.9","3.0.0"})check(FirmwareImage.compare(v)<0,"Older "+v);
+        for(String v:new String[]{"3.0.2","3.0.10","3.1.0","10.0.0"})check(FirmwareImage.compare(v)==1,"Newer "+v);
+        for(String v:new String[]{"unknown","not checked","",null,"3.0"})check(FirmwareImage.compare(v)==FirmwareImage.UNKNOWN,"Unknown "+v);
+        // Both SetTiming frames follow the mode change: 3.0.0 can lose the first.
+        ByteArrayOutputStream sent=new ByteArrayOutputStream();
+        new Wire(new Wire.Port(){public void write(byte[] b)throws IOException{sent.write(b);}public byte[] read(int t){return new byte[0];}public void close(){}}).configure();
+        ByteArrayOutputStream want=new ByteArrayOutputStream();want.write(Wire.frame(0,new byte[]{0,2}));
+        for(int i=0;i<2;i++)want.write(Wire.frame(0,new byte[]{0x30,120,0,0,4}));check(Arrays.equals(sent.toByteArray(),want.toByteArray()),"Mode then timing twice");
+    }
+    public static void main(String[] args)throws Exception{codec();adapters();sizes();disconnect(false);disconnect(true);conflicts();newerDuringWrite();integrity();if(args.length>0)firmware(args[0]);System.out.println("PASS: "+checks+" integrity / protocol / disconnect / firmware checks");}
 }

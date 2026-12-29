@@ -5,8 +5,16 @@ import java.util.*;
 
 /** Strict RP2040 UF2 parser; accepts only the bundled, hashed official image. */
 final class FirmwareImage {
-    static final String VERSION="2.2.7",FILE="gblink.v2.2.7.uf2";
-    static final String SHA256="958458ac70d393f5423706baf6cbe8621a7701ecd6f237b9b8e3c92579f483cd";
+    static final String VERSION="3.0.1",FILE="gblink.v3.0.1.uf2";
+    static final String SHA256="ee58589f15d60b8ef36badf6d88836d94c2f133e9cc365569266853e29bff904";
+    static final int UNKNOWN=2;
+    /** Installed version against the bundled one: negative older, 0 same, 1 newer, UNKNOWN if it can't be read. */
+    static int compare(String installed){
+        if(installed==null||!installed.matches("\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}"))return UNKNOWN;
+        String[] a=installed.split("\\."),b=VERSION.split("\\.");
+        for(int i=0;i<3;i++){int c=Integer.compare(Integer.parseInt(a[i]),Integer.parseInt(b[i]));if(c!=0)return c<0?-1:1;}
+        return 0;
+    }
     final TreeMap<Integer,byte[]> pages=new TreeMap<>();
     FirmwareImage(byte[] bytes,String expectedHash)throws IOException{
         if(!Store.hash(bytes).equals(expectedHash))throw new IOException("Firmware SHA-256 verification failed");

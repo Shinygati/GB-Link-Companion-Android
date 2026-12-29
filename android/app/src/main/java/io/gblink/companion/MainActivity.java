@@ -12,40 +12,76 @@ import java.util.*;
 
 public final class MainActivity extends Activity {
     Hub hub;LinearLayout body;TextView connection;String tab="Games",prompted="";
+    static final int SIDEBAR=320;
+    boolean tablet;int columns=1,used;LinearLayout row;
     boolean wasBusy,showingPrompt,showingFirmware;volatile boolean cancelDump;
     byte[] exportBytes;File exportFile;
     static final int IMPORT_ROM=10,IMPORT_SAVE=11,EXPORT=12;
     @Override public void onCreate(Bundle b){super.onCreate(b);hub=Hub.get(this);getWindow().setStatusBarColor(Ui.BG);}
+    @Override public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);render();}
     @Override public void onResume(){super.onResume();prompted="";hub.listener=()->{
         if(connection!=null)connection.setText(hub.message);
         if(wasBusy&&!hub.busy){wasBusy=false;render();maybePrompt();}else wasBusy=hub.busy;
         if(!hub.busy)maybeFirmwarePrompt();
-    };render();getWindow().getDecorView().postDelayed(()->{maybeFirmwarePrompt();maybePrompt();},400);}
+    };render();getWindow().getDecorView().postDelayed(()->{hub.detect();maybeFirmwarePrompt();maybePrompt();},400);}
     @Override public void onPause(){hub.listener=null;super.onPause();}
     void render(){
         if(isFinishing())return;
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);body=Ui.column(this);int p=Ui.dp(this,20);body.setPadding(p,p,p,p);scroll.addView(body);
-        scroll.setOnApplyWindowInsetsListener((v,insets)->{body.setPadding(p+insets.getSystemWindowInsetLeft(),p+insets.getSystemWindowInsetTop(),p+insets.getSystemWindowInsetRight(),p+insets.getSystemWindowInsetBottom());return insets;});setContentView(scroll);
-        ImageView icon=new ImageView(this);icon.setImageResource(io.gblink.companion.R.drawable.companion_icon);body.addView(icon,new LinearLayout.LayoutParams(Ui.dp(this,54),Ui.dp(this,54)));
-        body.addView(Ui.text(this,"GB-LINK  /  ANDROID",12,Ui.ACCENT));body.addView(Ui.heading(this,"GB-Link Companion",28));
-        body.addView(Ui.text(this,"Your ROM. Your cartridge save. Powered by mGBA.",14,Ui.MUTED));
-        LinearLayout link=Ui.card(this,body);connection=Ui.text(this,hub.message,14,hub.ready?Ui.GREEN:Ui.MUTED);link.addView(connection);
-        link.addView(Ui.button(this,hub.ready?"Reconnect / restart helper":"Connect GB-Link",this::connect));
-        LinearLayout nav=new LinearLayout(this);for(String name:new String[]{"Games","Cartridge tools","Settings"}){
-            Button b=Ui.button(this,name,()->{tab=name;render();});if(name.equals(tab))b.setTextColor(Ui.GREEN);nav.addView(b,new LinearLayout.LayoutParams(0,-2,1));
-        }body.addView(nav);
-        try{pendingCards();if(tab.equals("Games"))games();else if(tab.equals("Cartridge tools"))tools();else settings();}
+        android.content.res.Configuration c=getResources().getConfiguration();
+        boolean sidebar=c.screenWidthDp>=840&&c.screenHeightDp>=480;tablet=sidebar||(c.screenWidthDp>=600&&c.screenHeightDp>=480);
+        int room=c.screenWidthDp-(sidebar?SIDEBAR:0);columns=!tablet||room<580?1:room<1000?2:3;row=null;
+        LinearLayout side;
+        if(sidebar)side=renderSidebar();else side=renderSingle();
+        header(side,sidebar);
+        try{pendingCards();row=null;if(tab.equals("Games"))games();else if(tab.equals("Cartridge tools"))tools();else settings();}
         catch(IOException e){Ui.error(this,e);}
-        body.addView(Ui.text(this,"Unofficial companion · 0.1.1 alpha\nGBA / GBA SP + GB-Link + GBC link cable + USB OTG",12,Ui.MUTED));
+        (sidebar?side:body).addView(Ui.text(this,"Unofficial companion · 0.1.3 alpha\nGBA / GBA SP + GB-Link + GBC link cable + USB OTG",12,Ui.MUTED));
     }
+    /** Tablets in landscape: connection and navigation stay on the left, the page scrolls on the right. */
+    LinearLayout renderSidebar(){
+        LinearLayout root=new LinearLayout(this);root.setBaselineAligned(false);int p=Ui.dp(this,24);
+        root.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets;});
+        ScrollView left=new ScrollView(this);LinearLayout side=Ui.column(this);side.setPadding(p,p,p,p);left.addView(side);
+        left.setBackgroundColor(android.graphics.Color.rgb(21,25,36));root.addView(left,new LinearLayout.LayoutParams(Ui.dp(this,SIDEBAR),-1));
+        ScrollView right=new ScrollView(this);body=Ui.column(this,Ui.dp(this,1080));body.setPadding(p,p,p,p);
+        right.addView(body,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER_HORIZONTAL));root.addView(right,new LinearLayout.LayoutParams(0,-1,1));
+        setContentView(root);return side;
+    }
+    LinearLayout renderSingle(){
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);body=Ui.column(this);int p=Ui.dp(this,20);body.setPadding(p,p,p,p);scroll.addView(body);
+        scroll.setOnApplyWindowInsetsListener((v,insets)->{body.setPadding(p+insets.getSystemWindowInsetLeft(),p+insets.getSystemWindowInsetTop(),p+insets.getSystemWindowInsetRight(),p+insets.getSystemWindowInsetBottom());return insets;});setContentView(scroll);return body;
+    }
+    void header(LinearLayout to,boolean sidebar){
+        ImageView icon=new ImageView(this);icon.setImageResource(io.gblink.companion.R.drawable.companion_icon);to.addView(icon,new LinearLayout.LayoutParams(Ui.dp(this,54),Ui.dp(this,54)));
+        to.addView(Ui.text(this,"GB-LINK  /  ANDROID",12,Ui.ACCENT));to.addView(Ui.heading(this,"GB-Link Companion",sidebar?24:28));
+        to.addView(Ui.text(this,"Your ROM. Your cartridge save. Powered by mGBA.",14,Ui.MUTED));
+        LinearLayout link=Ui.card(this,to);connection=Ui.text(this,hub.message,14,hub.ready?Ui.GREEN:Ui.MUTED);link.addView(connection);
+        link.addView(Ui.button(this,hub.ready?"Reconnect / restart helper":"Connect GB-Link",this::connect));
+        LinearLayout nav=new LinearLayout(this);if(sidebar)nav.setOrientation(LinearLayout.VERTICAL);for(String name:new String[]{"Games","Cartridge tools","Settings"}){
+            Button b=Ui.button(this,name,()->{tab=name;render();});if(name.equals(tab))b.setTextColor(Ui.GREEN);nav.addView(b,sidebar?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
+        }to.addView(nav);
+    }
+    /** The next card on the page: full width on phones, side by side where a tablet has the room. */
+    LinearLayout nextCard(){
+        if(columns==1)return Ui.card(this,body);
+        if(row==null||used==columns){
+            row=new LinearLayout(this);row.setBaselineAligned(false);used=0;body.addView(row);
+            for(int i=0;i<columns;i++){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);if(i>0)lp.leftMargin=Ui.dp(this,14);row.addView(Ui.column(this),lp);}
+        }
+        LinearLayout c=Ui.card(this,(LinearLayout)row.getChildAt(used++));((LinearLayout.LayoutParams)c.getLayoutParams()).height=-1;return c;
+    }
+    /** Body text in a card; it takes up spare height so buttons line up along a row. */
+    void detail(LinearLayout card,String text,int size,int color){card.addView(Ui.text(this,text,size,color),new LinearLayout.LayoutParams(-1,columns==1?-2:0,columns==1?0:1));}
+    /** A button on the page itself, which would otherwise stretch right across a tablet. */
+    void pageButton(String text,Runnable run){body.addView(Ui.button(this,text,run),new LinearLayout.LayoutParams(tablet?Ui.dp(this,290):-1,-2));}
     void pendingCards()throws IOException{
         for(Store.Entry e:hub.store.pending()){
-            LinearLayout c=Ui.card(this,body);c.addView(Ui.heading(this,"Save awaiting cartridge",17));c.addView(Ui.text(this,e.title+" · "+e.code+"\nYour latest save is safe on this phone.",14,Ui.GREEN));
+            LinearLayout c=nextCard();c.addView(Ui.heading(this,"Save awaiting cartridge",17));detail(c,e.title+" · "+e.code+"\nYour latest save is safe on this phone.",14,Ui.GREEN);
             c.addView(Ui.button(this,"Write back / resume / export",()->pendingMenu(e)));
         }
     }
     void games()throws IOException{
-        body.addView(Ui.heading(this,"Your games",23));body.addView(Ui.button(this,"＋  Add ROM from phone storage",()->pick(IMPORT_ROM)));
+        body.addView(Ui.heading(this,"Your games",23));pageButton("＋  Add ROM from phone storage",()->pick(IMPORT_ROM));
         List<File> games=hub.store.games();
         if(games.isEmpty()){
             LinearLayout c=Ui.card(this,body);c.addView(Ui.heading(this,"Bring your cartridge to the big screen",20));
@@ -53,8 +89,8 @@ public final class MainActivity extends Activity {
         }
         for(File f:games){
             byte[] hdr=new byte[192];try(InputStream in=new FileInputStream(f)){if(in.read(hdr)!=192)continue;}
-            String title=Wire.text(hdr,0xA0,12),code=Wire.text(hdr,0xAC,4);LinearLayout c=Ui.card(this,body);
-            c.addView(Ui.heading(this,title,20));c.addView(Ui.text(this,code+"  ·  "+String.format(Locale.ROOT,"%.1f MB",f.length()/1048576.0)+"  ·  mGBA",13,Ui.MUTED));
+            String title=Wire.text(hdr,0xA0,12),code=Wire.text(hdr,0xAC,4);LinearLayout c=nextCard();
+            c.addView(Ui.heading(this,title,20));detail(c,code+"  ·  "+String.format(Locale.ROOT,"%.1f MB",f.length()/1048576.0)+"  ·  mGBA",13,Ui.MUTED);
             c.addView(Ui.button(this,"Play with cartridge save",()->play(f)));
         }
     }
@@ -65,17 +101,17 @@ public final class MainActivity extends Activity {
         tool("Write save to cartridge","Import an exact-size .sav, back up the existing save, then write and verify.",()->pick(IMPORT_SAVE));
         tool("Dump cartridge ROM","Read and checksum the cartridge ROM; add it to your phone library and optionally export it.",this::dump);
         tool("Export an earlier backup","Cartridge reads and pre-write copies stay in the app until you export them.",this::backups);
-        if(hub.busy)body.addView(Ui.button(this,"Cancel ROM dump after current block",()->cancelDump=true));
+        if(hub.busy)pageButton("Cancel ROM dump after current block",()->cancelDump=true);
     }
-    void tool(String title,String detail,Runnable run){LinearLayout c=Ui.card(this,body);c.addView(Ui.heading(this,title,18));c.addView(Ui.text(this,detail,14,Ui.MUTED));c.addView(Ui.button(this,title,run));}
+    void tool(String title,String detail,Runnable run){LinearLayout c=nextCard();c.addView(Ui.heading(this,title,18));detail(c,detail,14,Ui.MUTED);c.addView(Ui.button(this,title,run));}
     void settings(){
         body.addView(Ui.heading(this,"Settings",23));Switch control=new Switch(this);control.setText("Use GBA buttons while connected");control.setTextColor(Ui.TEXT);
-        control.setChecked(getSharedPreferences("settings",0).getBoolean("gbaController",true));control.setOnCheckedChangeListener((b,value)->getSharedPreferences("settings",0).edit().putBoolean("gbaController",value).apply());body.addView(control);
+        control.setChecked(getSharedPreferences("settings",0).getBoolean("gbaController",true));control.setOnCheckedChangeListener((b,value)->getSharedPreferences("settings",0).edit().putBoolean("gbaController",value).apply());body.addView(control,new LinearLayout.LayoutParams(tablet?Ui.dp(this,360):-1,-2));
         body.addView(Ui.text(this,"Adapter firmware: "+hub.installedFirmware+"\nBundled official RP2040 firmware: "+FirmwareImage.VERSION,14,Ui.GREEN));
-        body.addView(Ui.button(this,"Install bundled GB-Link firmware",this::firmware));
-        body.addView(Ui.button(this,"Export bundled .uf2 for manual recovery",()->{try(InputStream in=getAssets().open(FirmwareImage.FILE)){exportBytes=Hub.bytes(in,1024*1024);exportFile=null;export(FirmwareImage.FILE);}catch(IOException e){Ui.error(this,e);}}));
-        body.addView(Ui.text(this,"Phone touch controls and Android gamepads work with or without GB-Link.\n\nSave policy: cartridge at the start of every new session; write-back after in-game saves while connected; durable pending save while unplugged. Exit and the main screen prompt you to reconnect.\n\nUse in-game Save. Emulator save states are not cartridge saves. Uninstalling this app removes unexported phone saves and backups.",15,Ui.MUTED));
-        body.addView(Ui.button(this,"About / source and licenses",()->new AlertDialog.Builder(this).setTitle("GB-Link Companion Android").setMessage("An Android port based on Shinygati/GB-Link-Companion, commit 23638b2a741672db86f02402c54b76e7c57f61a3.\n\nAndroid code and original helper: GPL-3.0-or-later. mGBA 0.10.5: Mozilla Public License 2.0. Notices are included in the APK assets and source archive.\n\nThis alpha supports GBA play, save read/write, cartridge ROM dumping and GBA controller input. Pokémon status screens are omitted. GB/GBC cartridge mode, Pokémon Bank, Wonder Cards and flash-cart ROM programming have not been ported.\n\nNot affiliated with GB-Link or mGBA.").setPositiveButton("OK",null).show()));
+        pageButton("Install bundled GB-Link firmware",this::firmware);
+        pageButton("Export bundled .uf2 for manual recovery",()->{try(InputStream in=getAssets().open(FirmwareImage.FILE)){exportBytes=Hub.bytes(in,1024*1024);exportFile=null;export(FirmwareImage.FILE);}catch(IOException e){Ui.error(this,e);}});
+        TextView notes=Ui.text(this,"Phone touch controls and Android gamepads work with or without GB-Link.\n\nSave policy: cartridge at the start of every new session; write-back after in-game saves while connected; durable pending save while unplugged. Exit and the main screen prompt you to reconnect.\n\nUse in-game Save. Emulator save states are not cartridge saves. Uninstalling this app removes unexported phone saves and backups.",15,Ui.MUTED);notes.setMaxWidth(Ui.dp(this,720));body.addView(notes,new LinearLayout.LayoutParams(tablet?-2:-1,-2));
+        pageButton("About / source and licenses",()->new AlertDialog.Builder(this).setTitle("GB-Link Companion Android").setMessage("An Android port based on Shinygati/GB-Link-Companion, commit 23638b2a741672db86f02402c54b76e7c57f61a3.\n\nAndroid code and original helper: GPL-3.0-or-later. mGBA 0.10.5: Mozilla Public License 2.0. Notices are included in the APK assets and source archive.\n\nThis alpha supports GBA play, save read/write, cartridge ROM dumping and GBA controller input. Pokémon status screens are omitted. GB/GBC cartridge mode, Pokémon Bank, Wonder Cards and flash-cart ROM programming have not been ported.\n\nNot affiliated with GB-Link or mGBA.").setPositiveButton("OK",null).show());
     }
     void connect(){
         if(hub.busy){toast("Wait for the current cartridge operation");return;}
@@ -109,9 +145,15 @@ public final class MainActivity extends Activity {
         if(isFinishing()||hub.busy||showingFirmware||showingPrompt)return;
         if(hub.bootloaderOffer){hub.bootloaderOffer=false;firmware();return;}
         if(!hub.firmwareOffer)return;hub.firmwareOffer=false;showingFirmware=true;
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("GB-Link firmware differs")
-            .setMessage("Installed: "+hub.installedFirmware+"\nBundled: "+FirmwareImage.VERSION+" (official RP2040 prerelease)\n\nInstall the bundled version over USB? A newer installed version would be downgraded. Unknown versions cannot be compared. No firmware is written without your choice.")
-            .setPositiveButton("Install…",(d,w)->firmware()).setNegativeButton("Use installed version",(d,w)->hub.continueWithInstalledFirmware()).create();
+        int version=FirmwareImage.compare(hub.installedFirmware);boolean newer=version==1;
+        String title=newer?"GB-Link has newer firmware":version==FirmwareImage.UNKNOWN?"GB-Link firmware not recognised":"GB-Link firmware update available";
+        String detail=newer?"Your adapter's firmware is newer than the one in this app. You can keep using it, or go back to the bundled version if you have trouble.":
+            version==FirmwareImage.UNKNOWN?"The adapter did not report a version this app can compare. Installing the bundled version is recommended.":"Installing the bundled version is recommended.";
+        Runnable install=this::firmware,keep=hub::continueWithInstalledFirmware;
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(title)
+            .setMessage("Installed: "+hub.installedFirmware+"\nBundled: "+FirmwareImage.VERSION+" (official RP2040 release)\n\n"+detail+"\n\nNo firmware is written without your choice.")
+            .setPositiveButton(newer?"Keep "+hub.installedFirmware:"Install "+FirmwareImage.VERSION+"…",(d,w)->(newer?keep:install).run())
+            .setNegativeButton(newer?"Install "+FirmwareImage.VERSION+"…":"Use installed version",(d,w)->(newer?install:keep).run()).create();
         dialog.setOnDismissListener(d->showingFirmware=false);dialog.show();
     }
     void firmware(){

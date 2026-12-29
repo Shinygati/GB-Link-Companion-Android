@@ -15,6 +15,9 @@ class Wire {
     final Port port;
     final Decoder decoder=new Decoder();
     int gap=120;
+    /** Firmware up to 2.2.x uses Zephyr's vendor ID (any product); 3.0.0 and later use pid.codes 1209:B011.
+     * 1209 is shared by many projects, so that one also has to match the product ID. */
+    static boolean isGbLink(int vendor,int product){return vendor==0x2FE3||(vendor==0x1209&&product==0xB011);}
     Wire(Port port){this.port=port;}
     static int checksum(int c,int w){return Integer.rotateLeft(c,5)+w;}
     static byte[] frame(int channel,byte[] payload){
@@ -48,7 +51,9 @@ class Wire {
         return "unknown";
     }
     void timing(int us)throws IOException{commandFrame(0x30,us,us>>>8,us>>>16,4);}
-    void configure()throws IOException{commandFrame(0x00,2);sleep(100);timing(gap);sleep(20);drain();}
+    /** Firmware 3.0.0 restarts the link on every mode change, and timing that arrives during the restart is lost.
+     * Sending it twice is harmless on every version. */
+    void configure()throws IOException{commandFrame(0x00,2);sleep(100);timing(gap);sleep(20);timing(gap);sleep(20);drain();}
     void drain()throws IOException{decoder.pending=new byte[0];decoder.data.clear();for(int i=0;i<32;i++){if(port.read(20).length==0)break;}}
     int[] words(int...tx)throws IOException{
         int[] out=new int[tx.length];

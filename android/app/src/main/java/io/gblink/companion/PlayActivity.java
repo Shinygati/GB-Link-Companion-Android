@@ -128,6 +128,9 @@ public final class PlayActivity extends Activity {
         GameView(){super(PlayActivity.this);setFocusable(true);setFocusableInTouchMode(true);}
         void control(String name,int bit,float x,float y,float w,float h){controls.add(new Control(name,bit,new RectF(x,y,x+w,y+h)));}
         @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){
+            float dp=getResources().getDisplayMetrics().density;
+            if(h>w||h>=600*dp){tabletLayout(w,h,dp);return;}
+            labelSize=h*.036f;corner=16;
             float unit=Math.min(w*.065f,h*.14f),cx=w*.105f,cy=h*.59f;
             controls.clear();
             control("↑",1<<4,cx-unit/2,cy-unit*1.5f,unit,unit);control("↓",1<<5,cx-unit/2,cy+unit*.5f,unit,unit);
@@ -138,13 +141,30 @@ public final class PlayActivity extends Activity {
             float sw=Math.min(w*.60f,h*.78f*1.5f),sh=sw/1.5f;screen.set((w-sw)/2,h*.04f,(w+sw)/2,h*.04f+sh);
             home.set(w*.89f,h*.86f,w*.99f,h*.97f);
         }
+        /** Tablets and tall windows: thumb-sized controls in the lower corners, and the picture as large as fits. */
+        void tabletLayout(int w,int h,float dp){
+            boolean tall=h>w;float unit=Math.min(68*dp,w*(tall?.13f:.065f)),m=24*dp,pad=unit*3,bar=44*dp,foot=30*dp;
+            labelSize=18*dp;corner=12*dp;controls.clear();
+            float cy=tall?h*.76f:h*.64f,cx=m+pad/2,right=w-m;
+            control("↑",1<<4,cx-unit/2,cy-unit*1.5f,unit,unit);control("↓",1<<5,cx-unit/2,cy+unit*.5f,unit,unit);
+            control("←",1<<6,cx-unit*1.5f,cy-unit/2,unit,unit);control("→",1<<7,cx+unit*.5f,cy-unit/2,unit,unit);
+            control("A",1<<8,right-unit*1.2f,cy-unit*1.15f,unit*1.2f,unit*1.2f);control("B",1,right-unit*2.6f,cy-unit*.05f,unit*1.2f,unit*1.2f);
+            float shoulder=unit*2.2f,sy=cy-unit*1.5f-bar-unit*.6f;
+            control("L",1<<10,m,sy,shoulder,bar);control("R",1<<11,right-shoulder,sy,shoulder,bar);
+            float by=h-foot-bar-8*dp,bw=Math.min(120*dp,w*.2f);
+            control("Select",1<<2,w/2f-bw-10*dp,by,bw,bar);control("Start",1<<3,w/2f+10*dp,by,bw,bar);
+            home.set(right-Math.min(96*dp,w*.17f),by,right,by+bar);
+            float top=16*dp,sw=tall?w-2*m:w-2*(pad+m*2),room=(tall?sy:by)-top-16*dp;sw=Math.min(sw,room*1.5f);
+            float sh=sw/1.5f,y=tall?top:top+(room-sh)/2;screen.set((w-sw)/2,y,(w+sw)/2,y+sh);
+        }
+        float labelSize,corner;
         @Override protected void onDraw(Canvas canvas){
             canvas.drawColor(Ui.BG);paint.setFilterBitmap(false);synchronized(bitmap){canvas.drawBitmap(bitmap,null,screen,paint);}
-            paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextSize(Math.max(18,getHeight()*.036f));
+            paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextSize(Math.max(18,labelSize));
             int held=touchKeys|padKeys|axisKeys;
-            for(Control c:controls){paint.setColor((held&c.bit)!=0?0xFF6C5CA6:Ui.CARD);canvas.drawRoundRect(c.rect,16,16,paint);paint.setColor(Ui.TEXT);canvas.drawText(c.name,c.rect.centerX(),c.rect.centerY()-(paint.ascent()+paint.descent())/2,paint);}
-            paint.setColor(Ui.CARD);canvas.drawRoundRect(home,14,14,paint);paint.setColor(Ui.TEXT);canvas.drawText("Home",home.centerX(),home.centerY()-(paint.ascent()+paint.descent())/2,paint);
-            paint.setTextSize(Math.max(13,getHeight()*.025f));paint.setColor(hub.ready?Ui.GREEN:Ui.ACCENT);
+            for(Control c:controls){paint.setColor((held&c.bit)!=0?0xFF6C5CA6:Ui.CARD);canvas.drawRoundRect(c.rect,corner,corner,paint);paint.setColor(Ui.TEXT);canvas.drawText(c.name,c.rect.centerX(),c.rect.centerY()-(paint.ascent()+paint.descent())/2,paint);}
+            paint.setColor(Ui.CARD);canvas.drawRoundRect(home,corner,corner,paint);paint.setColor(Ui.TEXT);canvas.drawText("Home",home.centerX(),home.centerY()-(paint.ascent()+paint.descent())/2,paint);
+            paint.setTextSize(Math.max(13,labelSize*.7f));paint.setColor(hub.ready?Ui.GREEN:Ui.ACCENT);
             String label=hub.ready?(hub.busy?"Writing / verifying save…":"mGBA · cartridge connected"):"mGBA · unplugged · write-back on exit";
             canvas.drawText(label,getWidth()/2f,getHeight()*.985f,paint);
         }

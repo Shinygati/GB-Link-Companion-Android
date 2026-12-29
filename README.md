@@ -6,7 +6,7 @@ The application loads ROMs from phone storage, reads the matching cartridge's sa
 
 This project is an Android adaptation of [GB-Link Companion](https://github.com/Shinygati/GB-Link-Companion). It reuses the original project's cartridge helper, protocol work, and icon assets, with an Android interface and an embedded mGBA frontend.
 
-> **Development status:** version **0.1.1 alpha**. The application builds and passes the automated checks described below. End-to-end validation on a real Android phone, GB-Link adapter, and cartridge remains outstanding.
+> **Development status:** version **0.1.3 alpha**. The application builds and passes the automated checks described below. End-to-end validation on a real Android phone, GB-Link adapter, and cartridge remains outstanding.
 
 ## Features
 
@@ -17,7 +17,8 @@ This project is an Android adaptation of [GB-Link Companion](https://github.com/
 - **Conflict detection:** check the cartridge header, revision, save type, and expected save contents before writing. Keep both copies when the cartridge save has changed independently.
 - **Cartridge tools:** export saves, restore compatible raw `.sav` files, and dump cartridge ROMs to the phone library or an exported file.
 - **Multiple control options:** use touch controls, Android-compatible gamepads, or the connected GBA's buttons.
-- **Bundled firmware:** check the adapter's reported version and offer installation of official **GB-Link RP2040 firmware 2.2.7** over USB. Firmware installation validates the bundled image, backs up affected flash sectors, and verifies writes before rebooting.
+- **Tablet layout:** connection and navigation stay in a side panel, with cards side by side and play controls sized for thumbs.
+- **Bundled firmware:** check the adapter's reported version and offer installation of official **GB-Link RP2040 firmware 3.0.1** over USB. Firmware installation validates the bundled image, backs up affected flash sectors, and verifies writes before rebooting.
 
 Supported save formats are SRAM/FRAM 32 KB, SRAM 64 KB, flash 64 KB and 128 KB, and EEPROM 512 B and 8 KB.
 
@@ -53,12 +54,12 @@ Detailed operation and recovery information is available in the [Android guide](
 
 ## Adapter firmware
 
-This build includes the unmodified official [GB-Link firmware 2.2.7 release](https://github.com/GB-Link/GBLink-Firmware/releases/tag/v2.2.7), which upstream marks as a **prerelease**.
+This build includes the unmodified official GB-Link firmware 3.0.1, as served by the [GB-Link launcher](https://launcher.gblink.io/assets/firmware/gblink.v3.0.1.uf2). Adapters running 2.x (USB ID `2FE3`) and 3.x (`1209:B011`) are both detected.
 
-- Source commit: `1b49b765c350d2ecd7dd4ed79e5428d9848c7443`
-- UF2 SHA-256: `958458ac70d393f5423706baf6cbe8621a7701ecd6f237b9b8e3c92579f483cd`
+- Source: the newest published source is [tag v3.0.0](https://github.com/GB-Link/GBLink-Firmware/tree/v3.0.0) (`0ffbcd5a01847854231d15c221f1db46dc7f66e3`), kept in `android/third_party/gblink-firmware/`; upstream had not published a v3.0.1 tag when this build was made
+- UF2 SHA-256: `ee58589f15d60b8ef36badf6d88836d94c2f133e9cc365569266853e29bff904`
 
-A different or unknown reported firmware version triggers an installation choice. Firmware is not installed automatically. The installer uses the RP2040's USB BOOTSEL/PICOBOOT interface and supports manual BOOTSEL entry when the installed firmware cannot reboot the adapter. The bundled UF2 can also be exported for manual recovery.
+The version is checked as soon as an adapter is plugged in or the app is opened. An older or unknown version offers the bundled one; a newer version is kept unless you choose otherwise. Firmware is not installed automatically. The installer uses the RP2040's USB BOOTSEL/PICOBOOT interface and supports manual BOOTSEL entry when the installed firmware cannot reboot the adapter. The bundled UF2 can also be exported for manual recovery.
 
 ## Current scope
 
@@ -100,7 +101,7 @@ The local `dist/` directory contains the supplied development APK and its checks
 
 The current build passed:
 
-- **546 deterministic host checks** covering transport framing, save integrity, interrupted writes, pending-session recovery, conflicts, backups, and firmware image validation and verification.
+- **598 deterministic host checks** covering transport framing, save integrity, interrupted writes, pending-session recovery, conflicts, backups, and firmware image validation and verification.
 - **10 checks against the real mGBA JNI frontend on Windows**, covering save loading, SRAM changes, rendered video, save events, and core reloads.
 - Android Java/resource compilation, native builds for the three supported architectures, APK alignment, and v2/v3 signature verification.
 
@@ -120,7 +121,7 @@ These checks do not establish physical hardware compatibility. Android UI behavi
 | `android/app/src/main/java/` | Android interface, USB transport, cartridge protocol, and save journal |
 | `android/app/src/main/cpp/` | mGBA JNI frontend and save-event integration |
 | `android/third_party/mgba/` | mGBA 0.10.5 source |
-| `android/third_party/gblink-firmware/` | Official GB-Link firmware 2.2.7 source |
+| `android/third_party/gblink-firmware/` | Official GB-Link firmware source (v3.0.0) |
 | `b2s/` | Upstream GBA helper source, build tools, and related tests |
 | `docs/upstream/` | Preserved original companion README for provenance and historical acknowledgments |
 | `dist/` | Local development APK and checksums; excluded from Git |
